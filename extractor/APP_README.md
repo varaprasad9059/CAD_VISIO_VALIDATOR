@@ -1,0 +1,35 @@
+# CAD to Visio Validation application
+
+## Requirements
+
+- Windows
+- Python 3.10 or newer
+- AutoCAD installed on the computer running the application
+- Access to the DWG and VSDX files to validate
+
+AutoCAD is required because DWG title-block extraction uses the AutoCAD COM API. Microsoft Visio is not required for VSDX parsing.
+
+## Run locally
+
+Open PowerShell in this folder and run:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+Or double-click `run_app.bat` after installing the requirements.
+
+The browser opens a local web application. Select the CAD format, upload one CAD file and one `.vsdx` file, click **Run validation**, then download the Excel report. DWG, DWF, and vector PDF title-block text extraction are supported.
+
+## Share with colleagues
+
+The app can be run on a shared Windows computer or internal VM that has AutoCAD installed. Start it with:
+
+```powershell
+python -m streamlit run app.py --server.address 0.0.0.0
+```
+
+Share the displayed URL with users on the same network. The host computer must remain running, and uploaded DWG files are processed on that host.
