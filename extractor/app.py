@@ -18,10 +18,15 @@ from visio_extractor import extract_visio_data
 
 
 CAD_FORMATS = {
-    "DWG": "dwg",
     "DWF": "dwf",
     "PDF": "pdf",
 }
+
+# AutoCAD COM automation is available only on Windows with AutoCAD installed.
+# Streamlit Cloud runs Linux, so hide DWG there while retaining DWG support for
+# the existing Windows deployment.
+if os.name == "nt":
+    CAD_FORMATS = {"DWG": "dwg", **CAD_FORMATS}
 
 
 st.set_page_config(
@@ -50,7 +55,7 @@ st.title("CAD to Visio Title Block Validation")
 
 
 st.info(
-    "DWG extraction requires AutoCAD installed on the computer running this app. "
+    "DWG extraction is available only on Windows with AutoCAD installed. "
     "DWF and vector PDF extraction use the local Python parsers. "
     "The VSDX parser does not require Microsoft Visio."
 )

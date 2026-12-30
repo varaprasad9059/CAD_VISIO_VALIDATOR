@@ -33,3 +33,14 @@ python -m streamlit run app.py --server.address 0.0.0.0
 ```
 
 Share the displayed URL with users on the same network. The host computer must remain running, and uploaded DWG files are processed on that host.
+
+## Streamlit Community Cloud
+
+Streamlit Community Cloud runs on Linux and cannot run the AutoCAD COM API.
+The cloud deployment exposes DWF and PDF validation and hides the DWG option.
+
+For Windows deployments that support DWG, install the additional dependency:
+
+```powershell
+python -m pip install -r requirements-windows.txt
+```

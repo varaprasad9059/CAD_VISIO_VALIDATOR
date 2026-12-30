@@ -3,9 +3,6 @@
 import re
 from pathlib import Path
 
-from dwg_extractor import extract_dwg_data
-
-
 DATE_PATTERN = re.compile(r"\d{1,2}/[A-Z]{3}/\d{2,4}", re.IGNORECASE)
 LABEL_WORDS = {
     "CAD",
@@ -272,6 +269,11 @@ def extract_cad_data(cad_path, cad_format):
 
     format_name = cad_format.upper()
     if format_name == "DWG":
+        # Load the AutoCAD/pywin32 integration only when DWG is requested.
+        # This keeps DWF and PDF deployments compatible with Linux hosts such
+        # as Streamlit Community Cloud.
+        from dwg_extractor import extract_dwg_data
+
         return extract_dwg_data(str(cad_path))
     if format_name == "DWF":
         return extract_dwf_data(str(cad_path))
