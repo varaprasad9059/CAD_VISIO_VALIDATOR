@@ -22,7 +22,7 @@ python -m streamlit run app.py
 
 Or double-click `run_app.bat` after installing the requirements.
 
-The browser opens a local web application. Select the CAD format, upload one CAD file and one `.vsdx` file, click **Run validation**, then download the Excel report. DWG, DWF, and vector PDF title-block text extraction are supported.
+The browser opens a local web application. Select the CAD format, upload one or more CAD files and one or more `.vsdx` files, then click **Run bulk validation**. Files are matched by filename stem, for example `drawing-001.dwg` is matched with `drawing-001.vsdx`. Download the combined Excel or JSON report after processing. DWG, DWF, and vector PDF title-block text extraction are supported.
 
 ## Share with colleagues
 

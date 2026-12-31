@@ -51,6 +51,73 @@ def _extract_visio_data(vsdx_path):
     }
 
 
+def _file_key(file_name):
+    """Return the case-insensitive filename stem used for pairing uploads."""
+
+    return Path(file_name).stem.casefold()
+
+
+def _index_uploads(uploaded_files, description):
+    """Index uploads by stem and reject ambiguous duplicate stems."""
+
+    indexed = {}
+    duplicates = []
+    for uploaded_file in uploaded_files:
+        key = _file_key(uploaded_file.name)
+        if key in indexed:
+            duplicates.append(f"{description}: {uploaded_file.name} and {indexed[key].name}")
+        indexed[key] = uploaded_file
+    if duplicates:
+        raise ValueError("Duplicate filename stems cannot be matched uniquely: " + "; ".join(duplicates))
+    return indexed
+
+
+def _build_batch_report(file_reports, unmatched_cad, unmatched_visio):
+    """Flatten per-file reports into the shape used by the UI and exports."""
+
+    sheets = []
+    for item in file_reports:
+        for sheet in item["report"].get("sheets", []):
+            sheets.append({
+                **sheet,
+                "cad_file": item["cad_file"],
+                "visio_file": item["visio_file"],
+            })
+
+    return {
+        "is_batch": True,
+        "overall_status": (
+            "PASS"
+            if file_reports
+            and not unmatched_cad
+            and not unmatched_visio
+            and all(item["report"]["overall_status"] == "PASS" for item in file_reports)
+            else "FAIL"
+        ),
+        "total_files": len(file_reports) + len(unmatched_cad),
+        "matched_files": len(file_reports),
+        "failed_files": sum(item["report"]["overall_status"] != "PASS" for item in file_reports),
+        "unmatched_cad": sorted(unmatched_cad),
+        "unmatched_visio": sorted(unmatched_visio),
+        "files": [
+            {
+                "cad_file": item["cad_file"],
+                "visio_file": item["visio_file"],
+                "overall_status": item["report"]["overall_status"],
+            }
+            for item in file_reports
+        ],
+        "total_sheets": sum(item["report"]["total_sheets"] for item in file_reports),
+        "passed_sheets": sum(item["report"]["passed_sheets"] for item in file_reports),
+        "failed_sheets": sum(item["report"]["failed_sheets"] for item in file_reports),
+        "total_fields": sum(item["report"]["total_fields"] for item in file_reports),
+        "passed": sum(item["report"]["passed"] for item in file_reports),
+        "failed": sum(item["report"]["failed"] for item in file_reports),
+        "missing": sum(item["report"]["missing"] for item in file_reports),
+        "sheets": sheets,
+    }
+
+
 st.title("CAD to Visio Title Block Validation")
 
 
@@ -66,29 +133,51 @@ cad_format = st.selectbox(
     format_func=lambda value: f"{value} (supported)",
     help="Select the format of the CAD source file you want to compare with Visio.",
 )
-cad_file = st.file_uploader(
-    f"Upload {cad_format} file",
+cad_files = st.file_uploader(
+    f"Upload {cad_format} files",
     type=[CAD_FORMATS[cad_format]],
+    accept_multiple_files=True,
+    help="Upload one or more CAD files. Each file is matched to a VSDX file with the same filename stem.",
 )
-vsdx_file = st.file_uploader("Upload Visio VSDX", type=["vsdx"])
+vsdx_files = st.file_uploader(
+    "Upload Visio VSDX files",
+    type=["vsdx"],
+    accept_multiple_files=True,
+    help="Upload VSDX files with the same filename stems as the CAD files.",
+)
 
-if st.button("Run validation", type="primary", disabled=not (cad_file and vsdx_file)):
+if st.button("Run bulk validation", type="primary", disabled=not (cad_files and vsdx_files)):
     try:
         with tempfile.TemporaryDirectory(prefix="cad_visio_validation_") as work_dir:
             work_path = Path(work_dir)
-            cad_path = _save_upload(cad_file, work_path)
-            vsdx_path = _save_upload(vsdx_file, work_path)
+            cad_by_key = _index_uploads(cad_files, cad_format)
+            vsdx_by_key = _index_uploads(vsdx_files, "VSDX")
+            matched_keys = sorted(cad_by_key.keys() & vsdx_by_key.keys())
+            unmatched_cad = [cad_by_key[key].name for key in cad_by_key.keys() - vsdx_by_key.keys()]
+            unmatched_visio = [vsdx_by_key[key].name for key in vsdx_by_key.keys() - cad_by_key.keys()]
 
-            with st.status("Extracting and comparing all sheets...", expanded=True) as status:
-                st.write(f"Extracting {cad_format} title blocks...")
-                dwg_data = extract_cad_data(cad_path, cad_format)
+            if not matched_keys:
+                raise ValueError("No CAD/VSDX pair has the same filename stem.")
 
-                st.write("Extracting Visio pages and shapes...")
-                visio_data = _extract_visio_data(vsdx_path)
+            file_reports = []
+            with st.status(f"Processing {len(matched_keys)} matched file pair(s)...", expanded=True) as status:
+                for index, key in enumerate(matched_keys, start=1):
+                    cad_file = cad_by_key[key]
+                    vsdx_file = vsdx_by_key[key]
+                    st.write(f"[{index}/{len(matched_keys)}] {cad_file.name} ↔ {vsdx_file.name}")
+                    cad_path = _save_upload(cad_file, work_path)
+                    vsdx_path = _save_upload(vsdx_file, work_path)
 
-                st.write("Comparing title blocks sheet by sheet...")
-                report = compare_titleblocks(dwg_data, visio_data)
-                status.update(label="Validation completed", state="complete")
+                    cad_data = extract_cad_data(cad_path, cad_format)
+                    visio_data = _extract_visio_data(vsdx_path)
+                    file_reports.append({
+                        "cad_file": cad_file.name,
+                        "visio_file": vsdx_file.name,
+                        "report": compare_titleblocks(cad_data, visio_data),
+                    })
+
+                report = _build_batch_report(file_reports, unmatched_cad, unmatched_visio)
+                status.update(label="Bulk validation completed", state="complete")
 
             st.session_state["report"] = report
             st.session_state["excel_report"] = build_excel_report(report).getvalue()
@@ -106,20 +195,27 @@ if report:
         st.error("Validation completed with failures. Review the sheet details below.")
 
     metrics = st.columns(6)
-    metrics[0].metric("Sheets", report["total_sheets"])
-    metrics[1].metric("Passed sheets", report["passed_sheets"])
-    metrics[2].metric("Failed sheets", report["failed_sheets"])
-    metrics[3].metric("Fields", report["total_fields"])
+    metrics[0].metric("Files", report.get("total_files", 1))
+    metrics[1].metric("Matched files", report.get("matched_files", 1))
+    metrics[2].metric("Failed files", report.get("failed_files", 0))
+    metrics[3].metric("Sheets", report["total_sheets"])
     metrics[4].metric("Passed fields", report["passed"])
     metrics[5].metric("Failed fields", report["failed"])
+
+    if report.get("unmatched_cad"):
+        st.warning("CAD files without matching VSDX: " + ", ".join(report["unmatched_cad"]))
+    if report.get("unmatched_visio"):
+        st.warning("VSDX files without matching CAD: " + ", ".join(report["unmatched_visio"]))
 
     rows = []
     for sheet in report["sheets"]:
         for result in sheet["results"]:
             rows.append({
+                "CAD file": sheet.get("cad_file", report.get("dwg_file", "")),
+                "Visio file": sheet.get("visio_file", report.get("visio_file", "")),
                 "Sheet": sheet["sheet"],
                 "Field": result["field"],
-                "Expected (DWG)": result["expected_dwg"],
+                "Expected (CAD)": result["expected_dwg"],
                 "Actual (Visio)": result["actual_visio"],
                 "Status": result["status"],
             })
@@ -130,7 +226,7 @@ if report:
     st.download_button(
         "Download Excel report",
         data=st.session_state["excel_report"],
-        file_name="cad_visio_validation_report.xlsx",
+        file_name="cad_visio_bulk_validation_report.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
     st.download_button(
