@@ -90,6 +90,24 @@ def normalize_path(path_value):
     return os.path.normcase(os.path.abspath(path_value))
 
 
+def com_collection_count(collection, description):
+    """Read a COM collection count without relying on Python enumeration."""
+
+    try:
+        return int(retry_com(lambda: collection.Count, description))
+    except AttributeError:
+        return len(collection)
+
+
+def com_collection_item(collection, index, description):
+    """Read one COM collection item using Item(index) or indexed access."""
+
+    item_method = getattr(collection, "Item", None)
+    if item_method is not None:
+        return retry_com(lambda: collection.Item(index), description)
+    return collection[index]
+
+
 def find_open_document(acad, dwg_path):
     """Return the document if this exact DWG path is already open."""
 
@@ -181,7 +199,16 @@ def extract_attributes(block_ref):
         "getting attributes"
     )
 
-    for attr in attribute_refs:
+    attribute_count = com_collection_count(
+        attribute_refs,
+        "getting attribute count",
+    )
+    for index in range(attribute_count):
+        attr = com_collection_item(
+            attribute_refs,
+            index,
+            f"getting attribute {index}",
+        )
 
         tag = retry_com(
             lambda: attr.TagString,
@@ -242,9 +269,20 @@ def extract_titleblocks(doc):
             f"getting entities from {layout_name}"
         )
 
-        for entity in layout_block:
+        entity_count = com_collection_count(
+            layout_block,
+            f"getting entity count from {layout_name}",
+        )
+
+        for entity_index in range(entity_count):
 
             try:
+
+                entity = com_collection_item(
+                    layout_block,
+                    entity_index,
+                    f"getting entity {entity_index} from {layout_name}",
+                )
 
                 object_name = retry_com(
                     lambda: entity.ObjectName,
