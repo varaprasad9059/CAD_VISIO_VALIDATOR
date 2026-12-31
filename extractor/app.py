@@ -37,7 +37,11 @@ st.set_page_config(
 
 
 def _save_upload(uploaded_file, folder):
-    path = Path(folder) / uploaded_file.name
+    # Directory uploads preserve the relative path in ``name`` (for example
+    # ``CAD/7799048.dwg``). The extractors only need the file itself, so keep
+    # the basename and avoid requiring the uploaded subdirectories to exist.
+    file_name = Path(str(uploaded_file.name).replace("\\", "/")).name
+    path = Path(folder) / file_name
     path.write_bytes(uploaded_file.getbuffer())
     return path
 
