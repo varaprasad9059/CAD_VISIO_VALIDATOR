@@ -134,16 +134,16 @@ cad_format = st.selectbox(
     help="Select the format of the CAD source file you want to compare with Visio.",
 )
 cad_files = st.file_uploader(
-    f"Upload {cad_format} files",
+    f"Select {cad_format} folder",
     type=[CAD_FORMATS[cad_format]],
-    accept_multiple_files=True,
-    help="Upload one or more CAD files. Each file is matched to a VSDX file with the same filename stem.",
+    accept_multiple_files="directory",
+    help="Select a folder containing CAD files. Each file is matched to a VSDX file with the same filename stem.",
 )
 vsdx_files = st.file_uploader(
-    "Upload Visio VSDX files",
+    "Select Visio VSDX folder",
     type=["vsdx"],
-    accept_multiple_files=True,
-    help="Upload VSDX files with the same filename stems as the CAD files.",
+    accept_multiple_files="directory",
+    help="Select a folder containing VSDX files with the same filename stems as the CAD files.",
 )
 
 if st.button("Run bulk validation", type="primary", disabled=not (cad_files and vsdx_files)):
